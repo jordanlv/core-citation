@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CORE·CITATION — Scholar CORE & Venues Rankings",
-  "version": "1.1.3",
+  "version": "1.1.4",
   "description": "ExCITATION-style ranking bar for Google Scholar: CORE conferences (A*–C), SJR journals (Q1–Q4), national confs, and preprints.",
   "icons": {
     "16": "icons/icon16.png",
