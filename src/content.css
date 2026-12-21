@@ -1,4 +1,4 @@
-/* CORE·CITATION — ExCITATION-style Google Scholar Ranking Bar */
+/* ScholarRank — Google Scholar Venue Rankings Bar */
 
 #cr-ranking-card {
   position: relative;
@@ -83,6 +83,41 @@
 .cr-dot {
   color: #94a3b8;
   user-select: none;
+}
+
+.cr-mode-toggle {
+  display: inline-flex;
+  align-items: center;
+  background: #dfecf7;
+  border-radius: 999px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.cr-mode-btn {
+  background: transparent !important;
+  border: none !important;
+  border-radius: 999px !important;
+  padding: 2px 8px !important;
+  margin: 0 !important;
+  font-family: inherit;
+  font-size: 11px !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  color: #4b6b82 !important;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.cr-mode-btn:hover {
+  color: #0f172a !important;
+}
+
+.cr-mode-btn.cr-mode-active {
+  background: #ffffff !important;
+  color: #0f172a !important;
+  font-weight: 600 !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1) !important;
 }
 
 /* Stacked Horizontal Bar (ExCITATION Signature — Grouped by Confs / Journals / Preprints & Other) */
@@ -379,12 +414,10 @@
   gap: 10px;
 }
 
-.cr-brand {
+.cr-disclaimer {
   font-size: 10.5px;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: #7b93a8;
-  user-select: none;
+  font-style: italic;
+  color: #6b8194;
 }
 
 /* Native Google Scholar Table Header Sort Integration */
@@ -767,7 +800,7 @@
   transform: translateY(-0.5px);
 }
 
-.cr-row-badge:first-child {
+.cr-row-badge.cr-badge-solo {
   margin-left: 0;
 }
 

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "CORE·CITATION — Scholar CORE & Venues Rankings",
-  "version": "1.1.4",
-  "description": "ExCITATION-style ranking bar for Google Scholar: CORE conferences (A*–C), SJR journals (Q1–Q4), national confs, and preprints.",
+  "name": "ScholarRank — CORE & SJR for Google Scholar",
+  "version": "1.1.8",
+  "description": "CORE (A*–C) & SJR (Q1–Q4) rankings, historical lookup, rank sorting, and auto-load directly on Google Scholar profiles.",
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -16,7 +16,7 @@
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     },
-    "default_title": "CORE·CITATION — Options"
+    "default_title": "ScholarRank — Options"
   },
   "content_scripts": [
     {

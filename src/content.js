@@ -3,8 +3,8 @@
   'use strict';
 
   const DEFAULT_SETTINGS = {
+    rankByYear: true,
     autoLoadAll: true,
-    autoEnrichVenues: true,
     showPreprint: true,
     showOther: true,
     showRowBadges: true,
@@ -69,7 +69,7 @@
     enrichedTruncated: {}, // normalizedTruncatedVenue -> full venue string (shared across all papers & authors)
     papers: [], // parsed row objects
     yearRange: null, // null = full span, or [startYear, endYear]
-    activeFilter: null, // category key or null
+    activeFilters: new Set(), // selected category keys (multi-select)
     sortField: initialSort.field, // 'citations' | 'year' | 'rank' | 'title'
     sortDir: initialSort.dir, // 'desc' | 'asc'
     userChangedSort: false,
@@ -253,7 +253,7 @@
         el('td', { className: 'gsc_a_c' }, [
           el('a', {
             className: 'gsc_a_ac gs_ibl',
-            href: item.citHref || '',
+            href: item.citHref || null,
             text: item.citations > 0 ? String(item.citations) : '',
           }),
         ]),
@@ -349,7 +349,7 @@
       const overrideKey = (venueKey && state.venueOverrides[venueKey]) || state.overrides[id] || null;
       const classification = CoreCitationClassifier.classifyVenue(effectiveVenue, state.index, overrideKey, {
         pubYear: year,
-        rankByYear: true,
+        rankByYear: Boolean(state.settings.rankByYear),
       });
 
       parsed.push({
@@ -417,7 +417,7 @@
       const st = BADGE_STYLES[cls.detailedCategory] || BADGE_STYLES.OTHER;
 
       const badge = document.createElement('span');
-      badge.className = 'cr-row-badge';
+      badge.className = p.rawVenue ? 'cr-row-badge' : 'cr-row-badge cr-badge-solo';
       badge.style.backgroundColor = st.bg;
       badge.style.color = st.fg;
       badge.textContent = cls.badgeLabel;
@@ -594,12 +594,13 @@
 
     const yearPapersSet = new Set(getFilteredPapersByYear().map((p) => p.id));
 
+    const hasFilters = state.activeFilters.size > 0;
     state.papers.forEach((p) => {
       const catKey = getPaperCategoryKey(p);
       const inYear = yearPapersSet.has(p.id);
-      const matchesFilter = !state.activeFilter || catKey === state.activeFilter;
-      const hiddenByPreprint = !state.settings.showPreprint && catKey === 'PREPRINT' && state.activeFilter !== 'PREPRINT';
-      const hiddenByOther = !state.settings.showOther && catKey === 'OTHER' && state.activeFilter !== 'OTHER';
+      const matchesFilter = !hasFilters || state.activeFilters.has(catKey);
+      const hiddenByPreprint = !state.settings.showPreprint && catKey === 'PREPRINT' && !state.activeFilters.has('PREPRINT');
+      const hiddenByOther = !state.settings.showOther && catKey === 'OTHER' && !state.activeFilters.has('OTHER');
       const show = inYear && matchesFilter && !hiddenByPreprint && !hiddenByOther;
       p.row.classList.toggle('cr-row-hidden', !show);
     });
@@ -633,7 +634,9 @@
     });
 
     disconnectObserver();
-    ordered.forEach((p) => tbody.appendChild(p.row));
+    const frag = document.createDocumentFragment();
+    ordered.forEach((p) => frag.appendChild(p.row));
+    tbody.appendChild(frag);
     connectObserver();
   }
 
@@ -917,7 +920,7 @@
   }
 
   async function runAutoEnrich() {
-    if (!isExtension || !state.settings.autoEnrichVenues || state.enriching || state.loadingAll) return;
+    if (!isExtension || state.enriching || state.loadingAll) return;
     if (state.enrichedThisVisit >= MAX_ENRICH_PER_VISIT) return;
 
     const seenTruncKeys = new Set();
@@ -946,7 +949,7 @@
       let resolvedAny = false;
 
       for (const p of batch) {
-        if (!state.settings.autoEnrichVenues || state.loadingAll) break;
+        if (state.loadingAll) break;
         state.enrichedThisVisit++;
         try {
           const resp = await fetch(p.href, { credentials: 'same-origin' });
@@ -1000,7 +1003,7 @@
 
   let enrichTimer = null;
   function scheduleAutoEnrich() {
-    if (!isExtension || !state.settings.autoEnrichVenues || state.loadingAll) return;
+    if (!isExtension || state.loadingAll) return;
     clearTimeout(enrichTimer);
     enrichTimer = setTimeout(runAutoEnrich, 600);
   }
@@ -1026,7 +1029,7 @@
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'scholar_core_rankings.csv';
+    a.download = 'scholarrank_export.csv';
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -1066,9 +1069,7 @@
         : `${effRange[0]}–${effRange[1]}`
       : '';
 
-    const activeCatObj = state.activeFilter
-      ? categories.find((c) => c.key === state.activeFilter)
-      : null;
+    const activeCats = categories.filter((c) => state.activeFilters.has(c.key));
 
     const showLoadAll = state.loadingAll || hasMorePublications();
 
@@ -1093,24 +1094,43 @@
           })
         );
       }
-      if (activeCatObj) {
-        footerNodes.push(
-          el('button', {
-            type: 'button',
-            className: 'cr-filter-chip',
-            id: 'cr-clear-filter',
-            text: `Filter: ${activeCatObj.fullLabel} ×`,
-          })
-        );
+      if (activeCats.length > 0) {
+        activeCats.forEach((catObj) => {
+          footerNodes.push(
+            el('button', {
+              type: 'button',
+              className: 'cr-filter-chip',
+              dataset: { removeFilter: catObj.key },
+              text: `${catObj.label} ×`,
+            })
+          );
+        });
+        if (activeCats.length >= 2) {
+          footerNodes.push(
+            el('button', {
+              type: 'button',
+              className: 'cr-load-all-btn',
+              id: 'cr-clear-filter',
+              text: 'Clear all',
+            })
+          );
+        }
       }
       footerLeft.replaceChildren(...footerNodes);
 
       const loadAllBtn = footerLeft.querySelector('#cr-load-all-btn');
       if (loadAllBtn) loadAllBtn.addEventListener('click', toggleLoadAll);
+      footerLeft.querySelectorAll('[data-remove-filter]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          state.activeFilters.delete(btn.dataset.removeFilter);
+          renderBarAndFooter(card);
+          applyTableFilterAndSort();
+        });
+      });
       const clearFilterBtn = footerLeft.querySelector('#cr-clear-filter');
       if (clearFilterBtn) {
         clearFilterBtn.addEventListener('click', () => {
-          state.activeFilter = null;
+          state.activeFilters.clear();
           renderBarAndFooter(card);
           applyTableFilterAndSort();
         });
@@ -1171,8 +1191,8 @@
         seg.style.backgroundColor = cat.color;
         seg.style.color = cat.textColor;
 
-        if (state.activeFilter) {
-          if (state.activeFilter === cat.key) seg.classList.add('cr-seg-selected');
+        if (state.activeFilters.size > 0) {
+          if (state.activeFilters.has(cat.key)) seg.classList.add('cr-seg-selected');
           else seg.classList.add('cr-seg-dimmed');
         }
 
@@ -1194,7 +1214,8 @@
         });
         seg.addEventListener('mouseleave', hideTooltip);
         seg.addEventListener('click', () => {
-          state.activeFilter = state.activeFilter === cat.key ? null : cat.key;
+          if (state.activeFilters.has(cat.key)) state.activeFilters.delete(cat.key);
+          else state.activeFilters.add(cat.key);
           hideTooltip();
           renderBarAndFooter(card);
           applyTableFilterAndSort();
@@ -1484,9 +1505,29 @@
     card.replaceChildren(
       el('div', { className: 'cr-header' }, [
         el('div', { className: 'cr-title-group' }, [
-          el('span', { className: 'cr-title', text: "Venues' Rankings" }),
+          el('span', { className: 'cr-title', text: 'ScholarRank' }),
         ]),
         el('div', { className: 'cr-header-actions' }, [
+          el('div', {
+            className: 'cr-mode-toggle',
+            role: 'group',
+            'aria-label': 'Ranking reference year',
+            title: 'Rank venues at publication year or using latest rankings',
+          }, [
+            el('button', {
+              type: 'button',
+              className: `cr-mode-btn ${state.settings.rankByYear ? 'cr-mode-active' : ''}`,
+              id: 'cr-mode-year',
+              text: 'By year',
+            }),
+            el('button', {
+              type: 'button',
+              className: `cr-mode-btn ${!state.settings.rankByYear ? 'cr-mode-active' : ''}`,
+              id: 'cr-mode-latest',
+              text: 'Latest',
+            }),
+          ]),
+          el('span', { className: 'cr-dot', text: '·' }),
           el('button', {
             type: 'button',
             className: `cr-link-btn ${state.optionsOpen ? 'cr-active' : ''}`,
@@ -1505,7 +1546,10 @@
       el('div', { className: 'cr-footer' }, [
         el('div', { className: 'cr-footer-left' }),
         el('div', { className: 'cr-footer-right' }, [
-          el('span', { className: 'cr-brand', text: 'CORE·CITATION' }),
+          el('span', {
+            className: 'cr-disclaimer',
+            text: 'Venue rankings provide quick context — they never replace reading the papers.',
+          }),
         ]),
       ])
     );
@@ -1520,6 +1564,19 @@
       if (drawer) drawer.classList.toggle('cr-open', state.optionsOpen);
       if (btn) btn.classList.toggle('cr-active', state.optionsOpen);
     });
+
+    const setRankMode = (byYear) => {
+      if (Boolean(state.settings.rankByYear) === byYear) return;
+      state.settings.rankByYear = byYear;
+      if (isExtension && chrome.storage && chrome.storage.sync) {
+        chrome.storage.sync.set({ rankByYear: byYear });
+      }
+      refreshAll();
+    };
+    const modeYearBtn = card.querySelector('#cr-mode-year');
+    const modeLatestBtn = card.querySelector('#cr-mode-latest');
+    if (modeYearBtn) modeYearBtn.addEventListener('click', () => setRankMode(true));
+    if (modeLatestBtn) modeLatestBtn.addEventListener('click', () => setRankMode(false));
   }
 
   function refreshAll() {
@@ -1560,14 +1617,6 @@
     if (state.observer) state.observer.disconnect();
   }
 
-  function escapeHtml(s) {
-    return String(s || '')
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
-
   function truncate(s, max) {
     if (!s || s.length <= max) return s || '';
     return s.slice(0, max - 1) + '…';
@@ -1575,6 +1624,12 @@
 
   document.addEventListener('click', (e) => {
     if (state.overridePopEl && !state.overridePopEl.contains(e.target) && !e.target.closest('.cr-row-badge')) {
+      closeOverridePopover();
+    }
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && state.overridePopEl) {
       closeOverridePopover();
     }
   });
@@ -1590,14 +1645,11 @@
           }
         }
         if (changed) {
-          if (!state.settings.showPreprint && state.activeFilter === 'PREPRINT') state.activeFilter = null;
-          if (!state.settings.showOther && state.activeFilter === 'OTHER') state.activeFilter = null;
+          if (!state.settings.showPreprint) state.activeFilters.delete('PREPRINT');
+          if (!state.settings.showOther) state.activeFilters.delete('OTHER');
           refreshAll();
           if (changes.autoLoadAll && changes.autoLoadAll.newValue && hasMorePublications() && !state.loadingAll) {
             toggleLoadAll();
-          }
-          if (changes.autoEnrichVenues && changes.autoEnrichVenues.newValue) {
-            scheduleAutoEnrich();
           }
         }
       }
